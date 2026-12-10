@@ -5,3 +5,4 @@ __pycache__/
 CLAUDE.md
 problem_set/
 .DS_Store
+check_report*.txt
