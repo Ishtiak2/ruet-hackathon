@@ -1,0 +1,23 @@
+"""Extra wordings in the desk's style with their expected compiled conditions."""
+P = [
+ ("If the number of earlier card payments made with the same card in the 5 minutes before this one is 3 or more, decline it as card testing, freeze the account, and don't check any further rules.",
+  {"fact": "f.card_cnt_5m", "op": "gte", "value": 3}),
+ ("Hold it for the analysts as mule activity, and keep checking the rest, when both the number of different accounts that sent transfers to this payee account in the 60 minutes before this one, not counting this one, is 4 or more and the amount is more than 20000 Taka.",
+  {"all": [{"fact": "f.payers_60m", "op": "gte", "value": 4}, {"fact": "event.amount", "op": "gt", "value": 20000}]}),
+ ("If the payee was added as a beneficiary by this customer 30 minutes ago or less and the transfer is sent by RTGS, decline it as a social engineering scam and keep checking the rest.",
+  {"all": [{"fact": "counterparty.mins_since_beneficiary_add", "op": "lte", "value": 30}, {"fact": "event.rail", "op": "eq", "value": "RTGS"}]}),
+ ("When the customer is aged 60 or more and the memo contains any of these, ignoring case: \"lottery\", \"prize\", \"পুরস্কার\", hold it for the analysts as a social engineering scam, and don't check any further rules.",
+  {"all": [{"fact": "event.customer.age_band", "op": "eq", "value": "60+"}, {"fact": "event.memo", "op": "contains_any", "value": ["lottery", "prize", "পুরস্কার"]}]}),
+ ("If the customer was last active 180 days or more before tonight, and the total of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from this account in the 60 minutes before this one is at least 30000 Taka, decline it as a dormant reactivation, freeze the account, and don't check any further rules.",
+  {"all": [{"fact": "event.customer.last_active_days", "op": "gte", "value": 180}, {"fact": "f.out_sum_60m", "op": "gte", "value": 30000}]}),
+ ("Approve it with no fraud reason and don't check any further rules if the payee has been confirmed by the analysts as a fraudster is false.",
+  {"fact": "counterparty.confirmed_fraud", "op": "eq", "value": False}),
+ ("If either the merchant category is one of these: \"CRYPTO\", \"GIFT_CARDS\" or the card was used online, hold it for the analysts as card testing and keep checking the rest.",
+  {"any": [{"fact": "event.merchant.category", "op": "in", "value": ["CRYPTO", "GIFT_CARDS"]}, {"fact": "event.entry_mode", "op": "eq", "value": "ONLINE"}]}),
+ ("If the memo is missing or null and the amount is 10000 Taka or more, hold it for the analysts with no fraud reason, and keep checking the rest.",
+  {"all": [{"fact": "event.memo", "op": "is_missing", "value": None}, {"fact": "event.amount", "op": "gte", "value": 10000}]}),
+ ("Decline it as mule activity and keep checking the rest if the number of different MFS agents that paid out MFS cash-outs from this account in the 90 minutes before this one, including this one, is 3 or more.",
+  {"fact": "f.agents_90m", "op": "gte", "value": 3}),
+ ("If the customer's password was last reset 20 minutes ago or less and the reset was done by \"CALL_CENTER\", hold it for the analysts as an account takeover and don't check any further rules.",
+  {"all": [{"fact": "f.mins_since_reset", "op": "lte", "value": 20}, {"fact": "f.last_reset_method", "op": "eq", "value": "CALL_CENTER"}]}),
+]
