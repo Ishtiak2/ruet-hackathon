@@ -2,6 +2,11 @@
 
 RUET CSE Fest 2K27 · BYTE CITY AI Hackathon · Mission 01 (online preliminary).
 
+**Team SUST Coders** · Shahjalal University of Science & Technology
+Members: Ishtiak Rahman, Md. Shahmat Hossain Mahin, Omor Sultan, Estiak Khan
+
+Live service: https://night-watch-7epc.onrender.com
+
 A single HTTP service that receives the events of simulated banking nights, puts each
 night back in order, keeps every balance, hold and freeze right, turns the risk desk's
 spoken English rules into exact rules, and answers every event synchronously.
@@ -38,10 +43,17 @@ POST /decide
   table, the desk's conventions and the official example in the prompt, JSON output, temperature 0.
 * Every translation is **checked**: all numbers and quoted strings of the text must appear in the
   compiled condition, and every fact must be a real keyword (or `unknown.*`, which reads as missing).
-  A failed check gets one retry with feedback; a failing model falls back to the next model.
-* Translations are cached by rule text, so each text costs at most one LLM call per process,
-  and the whole compile stays within a 7 s budget (the request limit is 8 s). If nothing works the
-  answer is `422 COMPILATION_FAILED` and the previous ruleset stays in force.
+  Numbers that belong to a feature's own definition (e.g. "transfers of 10000 Taka or more") are
+  accepted. A failed check is retried with feedback while time allows; a failing model falls back
+  to the next model.
+* If the model cannot produce a checked translation in time, a deterministic parser of the desk's
+  fixed phrasing (`fallback_parser.py`, no AI) is tried, then the unchecked model output, then the
+  previous ruleset's rule with the same id; a rule that still cannot be compiled never matches.
+* Translations are cached by rule text, so each text costs at most one LLM call per process.
+  The compile budget (7 s) is counted from when the event arrived, including time spent waiting
+  for a missing seq, so the answer stays inside the 8 s limit. The Gemini SDK is loaded at
+  startup so the first compile does not stall other nights. If nothing compiles the answer is
+  `422 COMPILATION_FAILED` and the previous ruleset stays in force.
 
 ## Run locally
 
@@ -71,7 +83,18 @@ python tests/edge_test.py
 
 # replay the official practice night against a running service
 python tests/replay.py http://127.0.0.1:8000 tests/data/Night_Watch_Night_0.json
+
+# run Night files (one night, a list, or {"nights": [...]}) and write a pass/fail report
+# showing, for each failure, the expected and actual fields, the rules and how they compiled
+python tests/check.py http://127.0.0.1:8000 tests/data/test_nights.json tests/data/test_nights_2.json --parallel
+
+# compile 16 rule wordings on a running service (uses POST /debug/compile; DEBUG_COMPILE=0 disables it)
+python tests/compile_check.py http://127.0.0.1:8000
 ```
+
+`tests/data/test_nights.json` and `tests/data/test_nights_2.json` are our own test nights
+(191 events: ledger, holds, freezes, ordering, duplicates, every 400 code, features, operators,
+nested logic, a 30-request rush), with expected answers worked out from the spec.
 
 For an offline replay without an API key, start the server with
 `COMPILER_SEED_FILE=tests/data/night0_seed.json` (the published Rule Language §1.7 translation of
@@ -96,4 +119,3 @@ As required by the rulebook (§4.1), we disclose the AI tools used:
 
 * **Gemini (Google AI Studio API)** — used at runtime to translate the rule texts.
 * **Claude Code (Anthropic)** — AI coding assistant used during the event to help write and test the code.
-  Every team member has reviewed the code and can explain it.
