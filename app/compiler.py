@@ -166,11 +166,17 @@ def check_against_text(text, when):
         if q not in strs and json.dumps(q, ensure_ascii=False) not in dump:
             problems.append(f'quoted text "{q}" is not a value in the condition')
     plain = _QUOTE_RE.sub(" ", text)
+    implied = set()
+    for v in values:
+        if isinstance(v, str) and v in FEATURES and FEATURES[v]["filt_desc"]:
+            implied.update(re.findall(r"\d+", FEATURES[v]["filt_desc"]))
     for m in _NUM_RE.finditer(plain):
         n = m.group(0)
         if n.lstrip("-") in ("18", "25", "26", "35", "36", "45", "46", "59", "60") and re.search(
                 r"\d+-\d+|60\+", plain[max(0, m.start() - 3): m.end() + 3]):
             continue  # part of an age band like 26-35
+        if n in implied:
+            continue  # a number that is part of a used feature's own definition (e.g. 100, 10000)
         if not re.search(rf"(?<![\d]){re.escape(n)}(?![\d])", dump):
             problems.append(f"number {n} does not appear in the condition")
     for v in values:

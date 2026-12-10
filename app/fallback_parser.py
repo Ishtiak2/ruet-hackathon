@@ -87,6 +87,12 @@ def _leaf_fact(s):
     if re.search(r"not counting|does not count|doesn't count|excluding this|not including", l):
         cur = False
     out_kinds = bool(re.search(r"outgoing payment", l))
+    if re.search(r"never paid|had not paid", l) and re.search(r"total|sum|add up", l):
+        return "f.out_new_sum_90m"
+    if re.search(r"logins?", l) and re.search(r"total|sum|add up", l) and "transfer" in l:
+        return "f.cust_amt_60m"
+    if "device" in l and "10000" in l:
+        return "f.dev_big_60m"
     if re.search(r"sim\b", l):
         return "f.mins_since_sim_swap"
     if "beneficiar" in l or re.search(r"(saved|added) (this|the) payee", l):
@@ -269,6 +275,9 @@ def parse_leaf(s):
         return {"fact": fact, "op": "neq" if "not" in l else "eq", "value": True}
     if re.search(r"\b(is|equals?|equal to)\s+false\b", l):
         return {"fact": fact, "op": "neq" if "not" in l else "eq", "value": False}
+    # thresholds that belong to a feature's own definition, not to the comparison
+    l = re.sub(r"\b(?:of|whose amount (?:is|was))\s+\d+\s*(?:taka\s+)?or\s+(?:less|more)\b", " ", l)
+    l = re.sub(r"\b(?:of|whose amount (?:is|was))\s+(?:at least|at most|no more than)\s+\d+\s*(?:taka)?", " ", l)
     no = _num_op(_mask(l)[0].replace("\x01", " ") if False else l)
     if no:
         op, n = no
