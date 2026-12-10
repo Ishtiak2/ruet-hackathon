@@ -113,7 +113,7 @@ def _leaf_fact(s):
         if w == 25:
             return "f.failed_25m"
         return f"f.failed_logins_{w}m"
-    if re.search(r"logged in|successful login|last login", l):
+    if re.search(r"logged in|successful login|last login", l) and not re.search(r"different|distinct", l):
         return "f.mins_since_login"
     if out_kinds:
         if re.search(r"since|ago", l) and w is None:
@@ -149,8 +149,11 @@ def _leaf_fact(s):
         if w == 30:
             return "f.cp_senders_30m"
         return "f.senders_15m"
-    if "device" in l and re.search(r"different|distinct", l) and "customer" in l and "logins" in l:
-        return "f.devices_60m" if "device" in l.split("different")[1] else "f.dev_people_60m"
+    if "device" in l and re.search(r"different|distinct", l) and re.search(r"logins?|logged in|log in", l):
+        after = re.split(r"different|distinct", l, 1)[1]
+        if re.match(r"\s*(customers|people|users)", after):
+            return "f.dev_people_60m"
+        return "f.devices_60m"
     if "device" in l and "10000" in l:
         return "f.dev_big_60m"
     if re.search(r"largest|biggest|highest", l) and "transfer" in l:
@@ -225,6 +228,10 @@ def parse_leaf(s):
         return {"fact": fact, "op": "in", "value": q}
     if "empty list" in l:
         return {"fact": fact, "op": "in", "value": []}
+    mn = re.search(r"(not equal to|something other than|equals?|equal to|is)\s+the number\s+(-?\d+)", l)
+    if mn:
+        neg = mn.group(1) in ("not equal to", "something other than")
+        return {"fact": fact, "op": "neq" if neg else "eq", "value": int(mn.group(2))}
     mb = re.search(r"\b(?:is|equals?|equal to)\s+(true|false)\b", l)
     if mb and fact in ("counterparty.is_new", "counterparty.confirmed_fraud", "txn.geo_is_home", "event.success"):
         neg = re.search(r"not equal|other than", l)

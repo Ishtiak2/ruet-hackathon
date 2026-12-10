@@ -84,3 +84,13 @@ async def _sweeper():
 @app.on_event("startup")
 async def _startup():
     asyncio.get_running_loop().create_task(_sweeper())
+    # Load the Gemini SDK and build its clients now: done lazily inside the first compile,
+    # the import blocks the event loop for seconds on a small CPU and stalls every night.
+    try:
+        from google.genai import types  # noqa: F401
+        if compiler._keys():
+            compiler._client()
+            for c in compiler._clients:
+                c.aio  # noqa: B018
+    except Exception as exc:
+        log.warning("gemini warm-up failed: %r", exc)
