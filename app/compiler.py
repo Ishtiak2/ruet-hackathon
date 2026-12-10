@@ -279,11 +279,13 @@ FALSE_RULE = {"when": {"any": []}, "then": {"decision": "APPROVE", "reason": "NO
               "stop": False}
 
 
-async def compile_ruleset(rs, prev=None):
+async def compile_ruleset(rs, prev=None, budget=None):
     """Compile a ruleset. Rules the model could not translate fall back to: an unchecked
     translation, else the previous ruleset's rule with the same id if the new text's numbers
     and quotes all fit it, else a rule that never matches. Raises only if nothing compiled."""
-    deadline = time.monotonic() + COMPILE_BUDGET_S
+    if budget is None:
+        budget = COMPILE_BUDGET_S
+    deadline = time.monotonic() + max(0.0, min(budget, COMPILE_BUDGET_S))
     rules = rs["rules"]
     todo, seen = [], set()
     for r in rules:

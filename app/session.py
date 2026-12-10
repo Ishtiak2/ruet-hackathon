@@ -13,6 +13,9 @@ log = logging.getLogger("nightwatch")
 
 ACK = {"decision": "ACK", "reason_codes": ["NONE"], "matched_rules": [], "actions": []}
 WAIT_LIMIT_S = 7.4  # answer before the grader's 8 s timeout no matter what
+# a ruleset compile must finish this long after its event arrived (time spent waiting
+# for a seq gap counts), leaving slack before WAIT_LIMIT_S
+COMPILE_DEADLINE_S = 6.9
 
 
 def payload_key(ev):
@@ -89,7 +92,7 @@ class Session:
                 if entry is None or entry.future.done():
                     break
                 try:
-                    result = await self._process(entry.event)
+                    result = await self._process(entry.event, entry.arrived)
                 except Exception:  # never let one event kill the night
                     log.exception("processing failed: %s seq %s", self.id, self.next_seq)
                     result = (200, dict(ACK))
@@ -130,15 +133,16 @@ class Session:
             return
 
     # ------------------------------------------------------------------ pipeline
-    async def _process(self, ev):
+    async def _process(self, ev, arrived=None):
         etype = ev["type"]
+        budget = None if arrived is None else arrived + COMPILE_DEADLINE_S - time.monotonic()
         t = parse_ts(ev["ts"])
         seq = ev["seq"]
         status, body = 200, None
 
         if etype == "SESSION_START":
             try:
-                self.ruleset = await compiler.compile_ruleset(ev["config"]["rules"])
+                self.ruleset = await compiler.compile_ruleset(ev["config"]["rules"], budget=budget)
                 body = dict(ACK)
             except Exception as exc:
                 log.warning("SESSION_START compile failed: %s", exc)
@@ -146,7 +150,7 @@ class Session:
                 status, body = 422, {"error": "COMPILATION_FAILED"}
         elif etype == "RULES_UPDATE":
             try:
-                self.ruleset = await compiler.compile_ruleset(ev["rules"], self.ruleset)
+                self.ruleset = await compiler.compile_ruleset(ev["rules"], self.ruleset, budget=budget)
                 body = dict(ACK)
             except Exception as exc:
                 log.warning("RULES_UPDATE compile failed: %s", exc)
